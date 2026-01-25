@@ -1,0 +1,40 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Helper function to check if user is admin
+    function isAdmin() {
+      // Replace with your actual admin UID from Firebase Auth
+      return request.auth != null && request.auth.uid == '[REDACTED_UID]';
+    }
+    
+    // Helper function to check if user owns the document
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    
+    // Promoters collection
+    match /promoters/{promoterId} {
+      // Read rules:
+      // - Active promoters can be read by anyone (for public profiles)
+      // - Promoters can read their own profile
+      // - Admin can read all profiles
+      allow read: if resource.data.status == 'active' || isOwner(promoterId) || isAdmin();
+      
+      // Create rules:
+      // - Any authenticated user can create (during application signup)
+      allow create: if request.auth != null;
+      
+      // Update rules:
+      // - Promoters can update their own profile (excluding status and idNumber)
+      // - Admin can update any profile
+      allow update: if (isOwner(promoterId) && 
+                       request.resource.data.status == resource.data.status &&
+                       request.resource.data.idNumber == resource.data.idNumber) 
+                       || isAdmin();
+      
+      // Delete rules:
+      // - Only admin can delete
+      allow delete: if isAdmin();
+    }
+  }
+}
