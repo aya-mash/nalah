@@ -77,6 +77,11 @@ export default function PromoterDashboard() {
       setLoading(true);
       getPromoter(user.uid)
         .then(data => {
+          if (!data) {
+            toast.error('Profile not found');
+            router.replace('/apply');
+            return;
+          }
           setPromoter(data);
           setEditData({
             fullName: data.fullName,
@@ -115,6 +120,7 @@ export default function PromoterDashboard() {
       // Validate each file
       const validFiles: File[] = [];
       for (const file of files) {
+        if (!file) continue;
         if (!file.type.startsWith('image/')) {
           toast.error('Please select only image files');
           continue;
@@ -221,7 +227,7 @@ export default function PromoterDashboard() {
           const galleryUrl = await uploadPromoterImage(
             promoter.uid,
             galleryPhotos[i],
-            `gallery_${Date.now()}_${i}`
+            'body' // Use 'body' as imageType since gallery photos go in same folder
           );
           galleryUrls.push(galleryUrl);
         }
@@ -846,7 +852,7 @@ export default function PromoterDashboard() {
                       onClick={() => {
                         setIsChangingPassword(false);
                         setPasswordData({ newPassword: '', confirmPassword: '' });
-                        setPasswordErrors({});
+                        setPasswordErrors({ newPassword: '', confirmPassword: '' });
                       }}
                       variant="secondary"
                       className="flex-1"
