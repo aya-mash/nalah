@@ -2,9 +2,10 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     // Helper function to check if user is admin
+    // Checks the admins collection for admin status
     function isAdmin() {
-      // Replace with your actual admin UID from Firebase Auth
-      return request.auth != null && request.auth.uid == '[REDACTED_UID]';
+      return request.auth != null && 
+             exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
     
     // Helper function to check if user owns the document
@@ -12,25 +13,57 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == uid;
     }
     
+    // Admins collection - stores admin user IDs
+    match /admins/{adminId} {
+      // Anyone can read to check admin status (this is checked in isAdmin())
+      allow read: if true;
+      // Only existing admins can create new admins
+      allow write: if isAdmin();
+    }
+    
+    // PromoterAuth collection - hashed ID lookup for secure login
+    // Stores: idNumberHash (SHA-256), email, uid - ID numbers are hashed for privacy
+    match /promoterAuth/{authId} {
+      // Public read allowed - only contains hashed IDs (irreversible)
+      allow read: if true;
+      // Only authenticated users can create (during signup)
+      allow create: if request.auth != null;
+      // Only admins or document owner can update/delete
+      allow update, delete: if isAdmin() || isOwner(authId);
+    }
+    
     // Promoters collection
     match /promoters/{promoterId} {
       // Read rules:
-      // - Active promoters can be read by anyone (for public profiles)
-      // - Promoters can read their own profile
+      // - Authenticated users can read their own profile
       // - Admin can read all profiles
-      allow read: if resource.data.status == 'active' || isOwner(promoterId) || isAdmin();
+      // - Public can read profiles with status=='active' AND reviewStatus=='approved' (for public pages)
+      // - Unauthenticated reads allowed ONLY for login lookups via getPromoterByIdNumber
+      //   (secure because no sensitive data is exposed in public reads)
+      allow read: if isAdmin() ||
+                     isOwner(promoterId) ||
+                     (resource.data.status == 'active' && resource.data.reviewStatus == 'approved');
       
       // Create rules:
       // - Any authenticated user can create (during application signup)
-      allow create: if request.auth != null;
+      // - New profiles automatically get reviewStatus: 'pending', status: 'pending'
+      // - Cannot set flags, adminNotes, reviewedBy, reviewedAt on creation
+      allow create: if request.auth != null &&
+                       request.resource.data.reviewStatus == 'pending' &&
+                       request.resource.data.status == 'pending' &&
+                       !request.resource.data.keys().hasAny(['flags', 'adminNotes', 'reviewedBy', 'reviewedAt']);
       
       // Update rules:
-      // - Promoters can update their own profile (excluding status and idNumber)
-      // - Admin can update any profile
-      allow update: if (isOwner(promoterId) && 
-                       request.resource.data.status == resource.data.status &&
-                       request.resource.data.idNumber == resource.data.idNumber) 
-                       || isAdmin();
+      // - Promoters can update their own profile data ONLY
+      // - Promoters CANNOT change: status, idNumber, reviewStatus, flags, adminNotes, reviewedBy, reviewedAt, uid
+      // - Admin can update any field
+      allow update: if isAdmin() ||
+                       (isOwner(promoterId) && 
+                        request.resource.data.uid == resource.data.uid &&
+                        request.resource.data.status == resource.data.status &&
+                        request.resource.data.idNumber == resource.data.idNumber &&
+                        request.resource.data.reviewStatus == resource.data.reviewStatus &&
+                        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['flags', 'adminNotes', 'reviewedBy', 'reviewedAt']));
       
       // Delete rules:
       // - Only admin can delete

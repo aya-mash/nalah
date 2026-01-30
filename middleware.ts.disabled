@@ -1,0 +1,41 @@
+import { NextResponse } from 'next/server';
+import type { NextRequest } from 'next/server';
+
+export async function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  
+  // Get session from cookie (Firebase Auth token)
+  const sessionCookie = request.cookies.get('session');
+  const isAuthenticated = !!sessionCookie?.value;
+  
+  // Check if it's an admin route
+  const isAdminRoute = pathname.startsWith('/admin');
+  const isPromoterRoute = pathname.startsWith('/promoter') || pathname.startsWith('/complete-profile');
+  const isAuthRoute = pathname.startsWith('/login') || pathname.startsWith('/apply') || pathname.startsWith('/forgot-password');
+  
+  // Protect dashboard routes
+  if ((isAdminRoute || isPromoterRoute) && !isAuthenticated) {
+    const loginUrl = new URL('/login', request.url);
+    loginUrl.searchParams.set('from', pathname);
+    return NextResponse.redirect(loginUrl);
+  }
+  
+  // Redirect authenticated users away from auth pages
+  if (isAuthRoute && isAuthenticated) {
+    // TODO: Determine if admin or promoter from session
+    return NextResponse.redirect(new URL('/promoter', request.url));
+  }
+  
+  return NextResponse.next();
+}
+
+export const config = {
+  matcher: [
+    '/admin/:path*',
+    '/promoter/:path*',
+    '/complete-profile/:path*',
+    '/login',
+    '/apply',
+    '/forgot-password',
+  ],
+};

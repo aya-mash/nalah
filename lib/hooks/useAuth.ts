@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { auth } from '@/lib/firebase/config';
-import { isAdmin } from '@/lib/firebase/auth';
+import { checkIsAdmin } from '@/lib/firebase/firestore';
 
 export function useAuth() {
   const [user, setUser] = useState<User | null>(null);
@@ -11,9 +11,16 @@ export function useAuth() {
   const [isAdminUser, setIsAdminUser] = useState(false);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
-      setIsAdminUser(currentUser ? isAdmin(currentUser.uid) : false);
+      
+      if (currentUser) {
+        const adminStatus = await checkIsAdmin(currentUser.uid);
+        setIsAdminUser(adminStatus);
+      } else {
+        setIsAdminUser(false);
+      }
+      
       setLoading(false);
     });
 

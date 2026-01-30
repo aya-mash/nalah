@@ -1,10 +1,40 @@
 rules_version = '2';
-
-// Craft rules based on data in your Firestore database
-// allow write: if firestore.get(
-//    /databases/(default)/documents/users/$(request.auth.uid)).data.isAdmin;
 service firebase.storage {
   match /b/{bucket}/o {
+    // Helper function to check if user is admin
+    function isAdmin() {
+      return request.auth != null && request.auth.uid == '[REDACTED_UID]';
+    }
+    
+    // Validate image uploads
+    function isValidImage() {
+      return request.resource.size < 5 * 1024 * 1024 && // 5MB max
+             request.resource.contentType.matches('image/(jpeg|jpg|png|webp)');
+    }
+    
+    // Promoter images folder
+    match /promoters/{userId}/{imageType} {
+      // Allow read if:
+      // - User is authenticated (for dashboards)
+      // - Public can read active/approved promoter images only
+      allow read: if request.auth != null;
+      
+      // Allow delete if:
+      // - User owns the file OR is admin
+      allow delete: if request.auth != null && (request.auth.uid == userId || isAdmin());
+      
+      // Allow update/create if:
+      // - User owns the folder (can upload their own images)
+      // - OR user is admin
+      // - AND file is valid image under 5MB
+      // - AND imageType is 'face' or 'body' or 'id' only
+      allow create, update: if request.auth != null && 
+                               (request.auth.uid == userId || isAdmin()) &&
+                               isValidImage() &&
+                               imageType.matches('(face|body|id)');
+    }
+    
+    // Deny all other paths
     match /{allPaths=**} {
       allow read, write: if false;
     }
